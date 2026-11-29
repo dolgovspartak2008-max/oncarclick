@@ -1,10 +1,10 @@
 /* Самопочинка вебхука Telegram.
-   Если в Vercel поменяли TELEGRAM_WEBHOOK_SECRET или адрес сайта, Telegram продолжает слать старый секрет,
+   Если в Vercel поменяли TELEGRAM_WEBHOOK_SECRET или адрес вебхука, Telegram продолжает слать старый секрет,
    сайт отвечает 401, и кнопки бота «молча» перестают работать. Здесь мы сверяем вебхук и при расхождении
    переустанавливаем его с текущим секретом. Вызывается при старте сервера (instrumentation) и ежедневным кроном. */
 import { rpc } from "./db";
 import { gateTg, tg } from "./telegram";
-import { siteOrigin } from "./site";
+import { webhookOrigin } from "./site";
 
 type WebhookInfo = { url?: string; pending_update_count?: number; last_error_date?: number; last_error_message?: string };
 
@@ -12,7 +12,7 @@ export const ALLOWED_UPDATES = ["message", "callback_query"];
 export const DEFAULT_GATE_OWNER_IDS = [944732927];
 
 export function webhookUrl() {
-  const origin = siteOrigin();
+  const origin = webhookOrigin();
   return origin ? `${origin}/api/telegram` : null;
 }
 
@@ -27,7 +27,7 @@ export function needsReset(info: WebhookInfo, expectedUrl: string, nowSec = Math
 export async function setWebhook(dropPending = false) {
   const url = webhookUrl();
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (!url || !secret) throw new Error("не задан TELEGRAM_WEBHOOK_SECRET или SITE_URL");
+  if (!url || !secret) throw new Error("не задан TELEGRAM_WEBHOOK_SECRET или неверный TELEGRAM_WEBHOOK_ORIGIN");
   await tg("setWebhook", { url, secret_token: secret, allowed_updates: ALLOWED_UPDATES, drop_pending_updates: dropPending });
   return url;
 }
@@ -50,7 +50,7 @@ export async function ensureWebhook(): Promise<"ok" | "reset" | "skipped"> {
 
 /* То же для бота-фильтра заявок: свой адрес /api/telegram/gate и свой секрет. */
 export function gateWebhookUrl() {
-  const origin = siteOrigin();
+  const origin = webhookOrigin();
   return origin ? `${origin}/api/telegram/gate` : null;
 }
 

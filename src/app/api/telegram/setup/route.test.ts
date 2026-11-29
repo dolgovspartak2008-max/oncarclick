@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 const { tg } = vi.hoisted(() => ({ tg: vi.fn() }));
 vi.mock("@/server/telegram", () => ({ tg }));
 
-import { siteOrigin } from "@/server/site";
+import { VERCEL_ORIGIN, webhookOrigin } from "@/server/site";
 import { POST } from "./route";
 
 const call = (headers: Record<string, string> = {}, query = "") =>
@@ -15,20 +15,26 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("TELEGRAM_SETUP_SECRET", "setup-key");
   vi.stubEnv("TELEGRAM_WEBHOOK_SECRET", "hook-secret");
-  vi.stubEnv("SITE_URL", "https://oncarclick.example");
+  vi.stubEnv("TELEGRAM_WEBHOOK_ORIGIN", "https://oncarclick.example");
 });
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("siteOrigin", () => {
-  test("SITE_URL важнее домена Vercel, схема дописывается", () => {
-    expect(siteOrigin("https://a.example/", "b.vercel.app")).toBe("https://a.example");
-    expect(siteOrigin("", "b.vercel.app")).toBe("https://b.vercel.app");
+describe("webhookOrigin", () => {
+  test("TELEGRAM_WEBHOOK_ORIGIN важнее адреса по умолчанию, схема дописывается", () => {
+    expect(webhookOrigin("https://a.example/")).toBe("https://a.example");
+    expect(webhookOrigin("b.example")).toBe("https://b.example");
   });
 
-  test("без адреса или не https — null", () => {
-    expect(siteOrigin("", "")).toBeNull();
-    expect(siteOrigin("http://a.example", "")).toBeNull();
+  test("без настройки — технический адрес Vercel: он работает, даже если домен приостановлен", () => {
+    expect(webhookOrigin("")).toBe(VERCEL_ORIGIN);
+    vi.stubEnv("TELEGRAM_WEBHOOK_ORIGIN", "");
+    expect(webhookOrigin()).toBe(VERCEL_ORIGIN);
+    expect(VERCEL_ORIGIN).toBe("https://oncarclik.vercel.app");
+  });
+
+  test("не https — null", () => {
+    expect(webhookOrigin("http://a.example")).toBeNull();
   });
 });
 
@@ -45,7 +51,7 @@ describe("POST /api/telegram/setup", () => {
     expect(tg).not.toHaveBeenCalled();
   });
 
-  test("верный ключ — вебхук на SITE_URL, а не на Host запроса", async () => {
+  test("верный ключ — вебхук на заданный адрес, а не на Host запроса", async () => {
     const response = await call({ "x-setup-key": "setup-key" });
     expect(response.status).toBe(200);
     expect(tg).toHaveBeenCalledWith("setWebhook", expect.objectContaining({

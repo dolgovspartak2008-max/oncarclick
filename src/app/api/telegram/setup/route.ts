@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
   if (!process.env.TELEGRAM_WEBHOOK_SECRET || !webhookUrl()) {
-    console.error("telegram setup: не задан TELEGRAM_WEBHOOK_SECRET или SITE_URL");
+    console.error("telegram setup: не задан TELEGRAM_WEBHOOK_SECRET или неверный TELEGRAM_WEBHOOK_ORIGIN");
     return NextResponse.json({ ok: false }, { status: 500 });
   }
   try {

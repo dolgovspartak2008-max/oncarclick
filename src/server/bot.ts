@@ -397,7 +397,6 @@ export async function handleUpdate(update: Update) {
 /** Заявка с сайта → всем администраторам бота. */
 export type Lead = { id: number; name: string; phone: string; comment?: string | null; page?: string | null };
 export async function notifyLead(lead: Lead) {
-  const admins = await rpc<number[]>("bot_admin_ids");
   const text = [
     `🚗 <b>Новая заявка #${lead.id}</b>`, "",
     `👤 ${esc(lead.name)}`,
@@ -405,6 +404,12 @@ export async function notifyLead(lead: Lead) {
     lead.comment ? `💬 ${esc(lead.comment)}` : "",
     lead.page ? `🔗 ${esc(lead.page)}` : ""
   ].filter(Boolean).join("\n");
+  return notifyAdmins(text);
+}
+
+/** Сообщение всем администраторам бота; возвращает, скольким оно доставлено. */
+export async function notifyAdmins(text: string) {
+  const admins = await rpc<number[]>("bot_admin_ids");
   const results = await Promise.allSettled((admins ?? []).map((chat) => send(Number(chat), text)));
   return results.filter((r) => r.status === "fulfilled").length;
 }

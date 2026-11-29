@@ -16,7 +16,7 @@ beforeEach(() => {
   rpc.mockReset();
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.stubEnv("SITE_URL", "https://oncarclick.example");
+  vi.stubEnv("TELEGRAM_WEBHOOK_ORIGIN", "https://oncarclick.example");
   vi.stubEnv("TELEGRAM_WEBHOOK_SECRET", "hook-secret");
   vi.stubEnv("TELEGRAM_BOT_TOKEN", "token");
 });
@@ -52,6 +52,17 @@ describe("ensureGateWebhook", () => {
       secret_token: "gate-hook-secret",
       drop_pending_updates: false,
     }));
+  });
+});
+
+describe("webhook address", () => {
+  test("по умолчанию — технический адрес Vercel, а не основной домен", async () => {
+    vi.stubEnv("TELEGRAM_WEBHOOK_ORIGIN", "");
+    vi.stubEnv("SITE_URL", "https://www.oncarclick.com");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "www.oncarclick.com");
+    tg.mockImplementation(async (method: string) => method === "getWebhookInfo" ? { url: "https://www.oncarclick.com/api/telegram" } : true);
+    expect(await ensureWebhook()).toBe("reset");
+    expect(tg).toHaveBeenCalledWith("setWebhook", expect.objectContaining({ url: "https://oncarclik.vercel.app/api/telegram" }));
   });
 });
 

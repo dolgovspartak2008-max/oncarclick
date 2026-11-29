@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const { getCatalog } = vi.hoisted(() => ({ getCatalog: vi.fn() }));
+const { getCatalog, alertDomainProblems } = vi.hoisted(() => ({ getCatalog: vi.fn(), alertDomainProblems: vi.fn() }));
 
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 vi.mock("@/server/trust-encar", () => ({ CATALOG_CACHE_TAG: "catalog", getCatalog }));
+vi.mock("@/server/domain-health", () => ({ alertDomainProblems }));
+vi.mock("@/server/bot", () => ({ notifyAdmins: vi.fn() }));
 
 import { GET, isSyncAuthorized } from "./route";
 
@@ -13,6 +15,7 @@ const call = (authorization?: string) =>
 
 beforeEach(() => {
   getCatalog.mockReset().mockResolvedValue({ items: [{}, {}], total: 2 });
+  alertDomainProblems.mockReset().mockResolvedValue("ok");
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -50,7 +53,18 @@ describe("GET /api/internal/sync", () => {
     vi.stubEnv("CRON_SECRET", "secret");
     const response = await call("Bearer secret");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, received: 2, total: 2, webhook: "skipped" });
+    expect(await response.json()).toEqual({ ok: true, received: 2, total: 2, webhook: "skipped", domain: "ok" });
+    expect(alertDomainProblems).toHaveBeenCalledTimes(1);
+  });
+
+  test("без секрета домен не проверяется, проблема с доменом не ломает синхронизацию", async () => {
+    vi.stubEnv("CRON_SECRET", "secret");
+    await call("Bearer wrong");
+    expect(alertDomainProblems).not.toHaveBeenCalled();
+    alertDomainProblems.mockResolvedValue("problem");
+    const response = await call("Bearer secret");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, domain: "problem" });
   });
 
   test("ошибка синхронизации не раскрывает подробности", async () => {

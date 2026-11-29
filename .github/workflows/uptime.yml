@@ -1,0 +1,57 @@
+# Проверка доступности сайта каждые 3 часа, независимо от Vercel.
+# Если проверка падает, GitHub присылает письмо владельцу репозитория (Settings → Notifications → Actions),
+# а во вкладке Actions виден красный запуск с причиной.
+name: Доступность сайта
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DOMAIN: oncarclick.com
+      MAIN_URL: https://www.oncarclick.com/
+      VERCEL_URL: https://oncarclik.vercel.app/
+    steps:
+      - name: Статус домена у регистратора
+        run: |
+          data=$(curl -fsS --max-time 20 --retry 2 --retry-delay 10 --retry-all-errors "https://rdap.verisign.com/com/v1/domain/$DOMAIN")
+          status=$(echo "$data" | jq -r '.status | join(", ")')
+          expires=$(echo "$data" | jq -r '.events[] | select(.eventAction == "expiration") | .eventDate')
+          echo "Статус: $status"
+          echo "Регистрация до: $expires"
+          if echo "$status" | grep -Eiq 'hold|redemption|pending ?delete'; then
+            echo "::error::Домен $DOMAIN приостановлен или удаляется ($status). Зайдите в личный кабинет REG.RU → Домены: подтвердите email/данные владельца или продлите домен."
+            exit 1
+          fi
+          left=$(( ($(date -d "$expires" +%s) - $(date +%s)) / 86400 ))
+          if [ "$left" -lt 30 ]; then
+            echo "::error::Регистрация домена $DOMAIN заканчивается через $left дн. ($expires). Продлите его в REG.RU."
+            exit 1
+          fi
+
+      - name: Основной домен открывается
+        if: always()
+        run: |
+          code=$(curl -sS -o /dev/null --max-time 30 --retry 2 --retry-delay 15 --retry-all-errors -w "%{http_code}" "$MAIN_URL") || code=000
+          echo "Ответ $MAIN_URL: $code"
+          if [ "$code" = "000" ] || [ "$code" -ge 500 ]; then
+            echo "::error::$MAIN_URL не открывается (ответ $code). Сайт доступен по запасному адресу $VERCEL_URL, если следующий шаг зелёный."
+            exit 1
+          fi
+
+      - name: Запасной адрес Vercel открывается
+        if: always()
+        run: |
+          code=$(curl -sS -o /dev/null --max-time 30 --retry 2 --retry-delay 15 --retry-all-errors -w "%{http_code}" "$VERCEL_URL") || code=000
+          echo "Ответ $VERCEL_URL: $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::$VERCEL_URL отвечает $code — проблема на стороне Vercel (деплой, лимиты тарифа, сбой). Проверьте проект в панели Vercel."
+            exit 1
+          fi

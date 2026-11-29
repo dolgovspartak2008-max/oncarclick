@@ -1,15 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Технический адрес Vercel дублирует сайт — переводим посетителей и поисковики на основной домен.
-  // /api/ не трогаем: Telegram-вебхук и крон могут быть привязаны к этому адресу, а редиректы они не проходят.
-  async redirects() {
+  // Технический адрес Vercel — рабочий запасной адрес сайта. Редиректить с него на основной домен нельзя:
+  // когда регистратор приостановил домен (clientHold, ноябрь 2026), редирект увёл всех посетителей на
+  // неработающий адрес, и сайт не открывался совсем, хотя сам был исправен.
+  // Чтобы поисковики не считали его дублем основного домена, отдаём для него noindex.
+  async headers() {
     return [
       {
-        source: "/:path((?!api/).*)",
+        source: "/:path*",
         has: [{ type: "host", value: "oncarclik.vercel.app" }],
-        destination: "https://www.oncarclick.com/:path",
-        permanent: true
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }]
       }
     ];
   },
